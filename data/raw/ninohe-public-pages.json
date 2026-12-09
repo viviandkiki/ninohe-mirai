@@ -1,47 +1,47 @@
 {
-  "fetchedAt": "2026-12-08T13:01:57.636Z",
+  "fetchedAt": "2026-12-09T14:41:03.498Z",
   "pages": [
     {
       "url": "https://www.city.ninohe.lg.jp/Info/736",
       "label": "人口ビジョン・総合戦略",
-      "title": "第２次二戸市総合計画、人口ビジョン、まち・ひと・しごと創生総合戦略",
+      "title": null,
       "detectedDate": null,
-      "httpStatus": 200
+      "httpStatus": 502
     },
     {
       "url": "https://www.city.ninohe.lg.jp/info/1020",
       "label": "総合計画推進委員会",
-      "title": "総合計画推進委員会",
+      "title": null,
       "detectedDate": null,
-      "httpStatus": 200
+      "httpStatus": 502
     },
     {
       "url": "https://www.city.ninohe.lg.jp/info/1187",
       "label": "財務諸表",
-      "title": "統一的な基準による財務諸表の公表について（令和３年度～）",
+      "title": null,
       "detectedDate": null,
-      "httpStatus": 200
+      "httpStatus": 502
     },
     {
       "url": "https://www.city.ninohe.lg.jp/info/295",
       "label": "決算概要",
-      "title": "決算報告について （令和3～６年度）",
+      "title": null,
       "detectedDate": null,
-      "httpStatus": 200
+      "httpStatus": 502
     },
     {
       "url": "https://www.city.ninohe.lg.jp/menu/37",
       "label": "財務・会計",
-      "title": "岩手県二戸市財務・会計",
-      "detectedDate": "2026-07-09",
-      "httpStatus": 200
+      "title": null,
+      "detectedDate": null,
+      "httpStatus": 502
     },
     {
       "url": "https://www.city.ninohe.lg.jp/info/2148",
       "label": "議会TOP",
-      "title": "二戸市議会TOP",
+      "title": null,
       "detectedDate": null,
-      "httpStatus": 200
+      "httpStatus": 502
     }
   ]
 }
