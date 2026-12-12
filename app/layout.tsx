@@ -8,7 +8,7 @@ import { LocaleProvider } from "@/lib/i18n/context";
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://ninohe-mirai.example.com";
 const SITE_NAME = "ニノヘミライ";
-const SITE_DESCRIPTION = "しごと・産業・文化・つながり・医療・暮らしの6つのテーマで、二戸市の現状を市民にわかりやすく示す公共ダッシュボード。人口だけでは見えない、二戸の底力を可視化します。";
+const SITE_DESCRIPTION = "岩手県二戸市の朝市・祭り・親子向けイベントを日付や地図から探せます。二戸の見どころ、地域の動き、暮らしに関わる公開データも紹介します。";
 
 export const metadata: Metadata = {
   metadataBase: new URL(BASE_URL),
@@ -79,7 +79,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800;900&display=swap"
+          href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap"
         />
       </head>
       <body className="min-h-full flex flex-col antialiased">

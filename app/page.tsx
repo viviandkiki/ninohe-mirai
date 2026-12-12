@@ -1,16 +1,14 @@
 import {
   powers,
   getRecentMovements,
-  updates,
   indicators,
   movements,
 } from "@/lib/data";
 import Link from "next/link";
-import Image from "next/image";
-import { ArrowRight, CalendarDays, Network, ExternalLink, TrendingUp } from "lucide-react";
+import { ArrowRight, Network, ExternalLink, TrendingUp } from "lucide-react";
 import { buildKeywordGraphData, CATEGORY_COLORS, KEYWORD_CATEGORIES } from "@/lib/keyword-graph";
 import GraphViewWrapper from "@/components/GraphViewWrapper";
-import HeroGsapAnimator from "@/components/HeroGsapAnimator";
+import OutingHome from "@/components/OutingHome";
 import GSAPSetup from "@/components/GSAPSetup";
 import IndicatorCarousel from "@/components/IndicatorCarousel";
 import CouncilCarousel from "@/components/CouncilCarousel";
@@ -23,50 +21,10 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Briefcase, TrendingUp, BookOpen, Users, Shield, Home,
 };
 
-function UpdateBadgeInline({ date }: { date: string }) {
-  const d = new Date(date);
-  const label = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 更新`;
-  return (
-    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#e0f2f7] text-[#0e6b7c] text-sm font-semibold border border-[#2e7d8c]/40">
-      <span className="w-2 h-2 rounded-full bg-[#2e7d8c] animate-pulse" />
-      {label}
-    </span>
-  );
-}
-
-function ParticleLayer() {
-  const particles = Array.from({ length: 10 }, (_, i) => ({
-    left: `${(i * 59 + 11) % 100}%`,
-    delay: `${(i * 1.7) % 8}s`,
-    duration: `${6 + (i * 1.1) % 8}s`,
-    size: 2 + (i % 3),
-    opacity: 0.3 + (i % 5) * 0.12,
-  }));
-  return (
-    <div className="hero-particle-overlay" aria-hidden="true">
-      {particles.map((p, i) => (
-        <div
-          key={i}
-          className="hero-particle"
-          style={{
-            left: p.left,
-            bottom: "0",
-            width: `${p.size}px`,
-            height: `${p.size}px`,
-            animationDelay: p.delay,
-            animationDuration: p.duration,
-            opacity: p.opacity,
-            willChange: "transform",
-          }}
-        />
-      ))}
-    </div>
-  );
-}
+export const dynamic = "force-dynamic";
 
 export default function HomePage() {
   const recentMovements = getRecentMovements(4);
-  const latestUpdate = updates[0];
   const migration = indicators.find((i) => i.id === "ind-migration-in");
   const aging = indicators.find((i) => i.id === "ind-aging-rate");
 
@@ -107,79 +65,18 @@ export default function HomePage() {
 
   return (
     <>
-      <HeroGsapAnimator />
       <GSAPSetup />
+      <main>
+        <OutingHome />
 
-      {/* HERO */}
-      <section className="relative min-h-[80vh] flex items-center overflow-hidden border-b border-[#e2e8f0]">
-        <Image src="/HERO.png" alt="" fill sizes="100vw" className="object-cover object-center" priority quality={85} />
-        <div className="absolute inset-0 bg-gradient-to-br from-white/88 via-[#f0f9fa]/75 to-[#e0f2f7]/80 z-[1]" />
-        <ParticleLayer />
-        <div className="relative z-10 max-w-5xl mx-auto px-4 py-20 w-full">
-          {latestUpdate && (
-            <div className="mb-6 hero-fade-in"><UpdateBadgeInline date={latestUpdate.date} /></div>
-          )}
-          <h1 className="hero-h1 text-4xl sm:text-5xl lg:text-6xl font-black text-[#0f172a] leading-tight tracking-tight mb-6 overflow-hidden">
-            あなたのまち、<br />二戸市の今を知る。
-          </h1>
-          <p className="text-xl text-[#475569] leading-relaxed max-w-2xl mb-10 hero-fade-in">
-            議会・行政・地域データを、市民にわかりやすく整理した公共ダッシュボードです。
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 hero-fade-in">
-            <Link href="/powers" className="inline-flex items-center justify-center gap-2 bg-[#2e7d8c] hover:bg-[#1a6477] text-white font-bold px-8 py-4 rounded-xl transition-all text-xl shadow-md">
-              まちの今を見る <ArrowRight className="w-5 h-5" />
-            </Link>
-            <Link href="/graph" className="inline-flex items-center justify-center gap-2 bg-white border-2 border-[#2e7d8c] text-[#0e6b7c] hover:bg-[#e0f2f7] font-bold px-8 py-4 rounded-xl transition-all text-xl">
-              <Network className="w-5 h-5" /> 言葉の地図で探索する
-            </Link>
-          </div>
-        </div>
-        <div className="deco-blob absolute top-[10%] right-[5%] w-72 h-72 hidden sm:block z-[2]" aria-hidden="true" />
-        <div className="deco-blob absolute bottom-[20%] left-[3%] w-48 h-48 hidden sm:block z-[2]" aria-hidden="true" />
-        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 animate-bounce opacity-60">
-          <div className="w-6 h-10 border-2 border-[#2e7d8c] rounded-full flex items-start justify-center pt-2">
-            <div className="w-1 h-3 bg-[#2e7d8c] rounded-full" />
-          </div>
-        </div>
-      </section>
-
-      {/* Section 2: このサイトの目的とイベントカレンダー */}
-      <section className="section-fade border-b border-[#d8e3e6] bg-white py-14 sm:py-16">
-        <div className="mx-auto grid max-w-5xl gap-10 px-4 lg:grid-cols-[1.25fr_0.75fr] lg:items-end">
-          <div data-fade-left>
-            <h2 className="text-3xl font-black tracking-tight text-[#0f172a]">
-              <span className="heading-accent">このサイトの目的</span>
-            </h2>
-            <p className="mt-5 text-3xl font-black leading-tight text-[#0f172a] sm:text-4xl">
-              二戸のいろいろを、見える化する。
-            </p>
-            <p className="mt-5 max-w-2xl text-lg leading-relaxed text-[#475569]">
-              人、場所、出来事、地域の動き、公開データ。別々の場所にある二戸の情報をつなぎ、
-              市民が地域を知り、出かけ、考えるきっかけをつくります。
+        <section id="about-ninohe" className="border-b border-[#e4deee] bg-white py-9 sm:py-12">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <h2 className="text-2xl! font-extrabold text-[#25213b]!">二戸のいろいろを、見える化する。</h2>
+            <p className="mt-3 max-w-3xl leading-relaxed text-[#475569]">
+              ニノヘミライは、催しや場所、地域の動き、公開データをつなぎ、二戸で暮らす人と訪れる人がまちを知るきっかけをつくるサイトです。
             </p>
           </div>
-
-          <Link
-            href="/events"
-            className="group border-l-4 border-[#2e7d8c] bg-[#f0f9fa] px-6 py-5 transition-colors hover:bg-[#e0f2f7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2e7d8c] focus-visible:ring-offset-4"
-            data-fade
-            data-delay="2"
-          >
-            <div className="flex items-start gap-4">
-              <CalendarDays className="mt-1 h-7 w-7 shrink-0 text-[#0e6b7c]" aria-hidden="true" />
-              <div>
-                <h3 className="text-xl font-black text-[#0f172a]">二戸のイベントカレンダー</h3>
-                <p className="mt-2 text-base leading-relaxed text-[#475569]">
-                  今日・明日・今週の催しを、日付と地図から探せます。
-                </p>
-                <span className="mt-4 inline-flex items-center gap-2 font-bold text-[#0e6b7c] group-hover:text-[#0f172a]">
-                  イベントを探す <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-                </span>
-              </div>
-            </div>
-          </Link>
-        </div>
-      </section>
+        </section>
 
       {/* Section 3: キーワードマップ（最大の革新要素を前面化） */}
       <section className="section-fade kw-pulse-section py-16 section-alt">
@@ -299,6 +196,7 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+      </main>
     </>
   );
 }

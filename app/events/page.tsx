@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
-import { Database, Radio, RefreshCw, ShieldCheck } from "lucide-react";
-import EventExplorer from "@/components/EventExplorer";
-import { events } from "@/lib/events";
+import Link from "next/link";
+import { CalendarDays, ChevronDown, CircleDot, MapPin } from "lucide-react";
+import EventExplorer, { type EventExplorerProps } from "@/components/EventExplorer";
+import { EVENT_AREAS, EVENT_CATEGORIES, events } from "@/lib/events";
+import { EVENT_PERIODS } from "@/lib/event-dates";
 
 export const metadata: Metadata = {
   title: "二戸イベントカレンダー",
   description: "二戸市内のイベントを日付・カテゴリ・地区から探し、開催場所をGoogleマップで確認できます。",
+  alternates: { canonical: "/events" },
 };
 
 export const dynamic = "force-dynamic";
@@ -41,7 +44,17 @@ const SOURCE_GROUPS = [
   },
 ];
 
-export default function EventsPage() {
+type EventSearchParams = Record<string, string | string[] | undefined>;
+
+export default async function EventsPage({ searchParams }: { searchParams: Promise<EventSearchParams> }) {
+  const params = await searchParams;
+  const initialFilters: EventExplorerProps["initialFilters"] = {
+    view: params.view === "map" || params.view === "calendar" ? params.view : "list",
+    query: typeof params.q === "string" ? params.q.trim().slice(0, 100) : "",
+    category: EVENT_CATEGORIES.find((category) => category === params.category) ?? "all",
+    area: EVENT_AREAS.find((area) => area === params.area) ?? "all",
+    period: EVENT_PERIODS.find((period) => period === params.date) ?? "all",
+  };
   const googleMapsApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
   const nowIso = new Date().toISOString();
   const structuredData = events.map((event) => ({
@@ -71,93 +84,71 @@ export default function EventsPage() {
   }));
 
   return (
-    <main className="max-w-7xl mx-auto px-4 py-7 sm:py-10">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }}
-      />
+    <main className="bg-[#f6f4fa] pb-14 pt-4 sm:pb-20 sm:pt-8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }}
+        />
 
-      <header className="mb-6 sm:mb-8">
-        <div className="flex flex-wrap items-center gap-3 mb-3">
-          <span className="inline-flex items-center rounded-full bg-[#e0f2f7] px-3 py-1 text-sm font-bold text-[#0e6b7c]">
-            NINOHE EVENT MAP
-          </span>
-          <span className="text-sm text-slate-500">公式・主催者情報を確認し、発見元も表示</span>
-        </div>
-        <h1 className="font-black tracking-tight text-slate-950">二戸のイベントを、日付と地図から探す</h1>
-        <p className="mt-3 max-w-3xl text-base sm:text-lg leading-relaxed text-slate-600">
-          お祭り、マルシェ、体験講座など、二戸市内のお出かけ情報をひとつにまとめました。
-          行きたいイベントを選ぶと、会場をGoogleマップですぐ確認できます。
-        </p>
-      </header>
-
-      <EventExplorer events={events} googleMapsApiKey={googleMapsApiKey} nowIso={nowIso} />
-
-      <section className="mt-12 sm:mt-16" aria-labelledby="source-heading">
-        <div className="max-w-3xl mb-6">
-          <p className="text-xs font-bold tracking-[0.18em] text-[#0e6b7c] mb-2">DATA SOURCES</p>
-          <h2 id="source-heading" className="text-2xl sm:text-3xl font-black text-slate-900">どこから情報を集めるか</h2>
-          <p className="mt-2 text-base leading-relaxed text-slate-600">
-            網羅性より先に正確性を守り、公式情報を優先します。同じ催しが複数サイトにある場合は一つにまとめ、確認日と元ページを残します。
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {SOURCE_GROUPS.map((group, index) => (
-            <article key={group.title} className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-              <div className="flex items-start gap-3">
-                <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${index === 0 ? "bg-[#e0f2f7] text-[#0e6b7c]" : "bg-[#f1f5f9] text-slate-600"}`}>
-                  {index === 0 ? (
-                    <ShieldCheck className="w-6 h-6" aria-hidden="true" />
-                  ) : index === 1 ? (
-                    <Database className="w-6 h-6" aria-hidden="true" />
-                  ) : (
-                    <Radio className="w-6 h-6" aria-hidden="true" />
-                  )}
-                </div>
-                <div>
-                  <h3 className="text-lg font-black text-slate-900">{group.title}</h3>
-                  <p className="mt-1 text-sm leading-relaxed text-slate-600">{group.description}</p>
-                </div>
-              </div>
-              <ul className="mt-4 space-y-2">
-                {group.links.map((link) => (
-                  <li key={link.href}>
-                    <a href={link.href} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-sm font-bold text-[#0e6b7c] underline underline-offset-4 hover:text-[#095766]">
-                      {link.label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="mt-6 rounded-2xl bg-[#0f172a] text-white p-6 sm:p-8" aria-labelledby="operation-heading">
-        <div className="grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-5 lg:gap-7 items-start">
-          <div className="w-12 h-12 rounded-xl bg-white/10 flex items-center justify-center">
-            <RefreshCw className="w-6 h-6 text-[#4dd4e7]" aria-hidden="true" />
-          </div>
-          <div>
-            <h2 id="operation-heading" className="text-2xl font-black text-white">「全部載っている」に近づける運用</h2>
-            <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-5 text-white/75">
-              <div>
-                <p className="font-black text-white mb-1">1. 公式情報を定期確認</p>
-                <p className="text-sm leading-relaxed">観光協会、市公式、施設サイトに加え、主催者SNSや地域ブログも巡回します。</p>
-              </div>
-              <div>
-                <p className="font-black text-white mb-1">2. 主催者から受け付け</p>
-                <p className="text-sm leading-relaxed">地域団体や店舗が同じ項目で投稿できる受付フォームを次段階で用意します。</p>
-              </div>
-              <div>
-                <p className="font-black text-white mb-1">3. 公開前に人が確認</p>
-                <p className="text-sm leading-relaxed">個人発信は発見の入口として扱い、日時・会場を主催者に確認してから反映します。</p>
-              </div>
+        <header className="mb-7 rounded-[1.6rem] border border-[#e4def0] bg-white px-5 py-5 sm:px-8 sm:py-7">
+          <nav aria-label="パンくず" className="mb-3 flex gap-2 text-sm text-[#575068]">
+            <Link href="/" className="font-bold text-[#49388d] hover:underline">ニノヘミライ</Link>
+            <span aria-hidden="true">/</span><span aria-current="page">イベント</span>
+          </nav>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-[clamp(1.65rem,4vw,2.8rem)]! font-extrabold leading-tight tracking-tight text-[#25213b]!">二戸イベントカレンダー</h1>
+              <p className="mt-2 text-[#544b67]">二戸市内の催しを日付や地区から探せます。</p>
             </div>
+            <Link href="/events?view=map#event-search" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#4b3a91] px-4 py-2 text-sm font-bold text-white hover:bg-[#382972]">
+              <MapPin className="size-4" aria-hidden="true" /> 地図で探す
+            </Link>
           </div>
-        </div>
-      </section>
+          <nav aria-label="ジャンルから探す" className="mt-4 flex gap-2 overflow-x-auto border-t border-[#eee9f5] pb-1 pt-4 sm:flex-wrap">
+            <Link href="/events?date=weekend#event-search" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-[#ffebbe] px-3 text-sm font-bold text-[#4c3816] hover:bg-[#ffe2a0]">
+              <CalendarDays className="size-4" aria-hidden="true" /> 今週末
+            </Link>
+            {EVENT_CATEGORIES.map((category) => (
+              <Link key={category} href={`/events?category=${category}#event-search`} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-[#eee9f9] px-3 text-sm font-bold text-[#49388d] hover:bg-[#e3daf3]">
+                <CircleDot className="size-3.5" aria-hidden="true" /> {category}
+              </Link>
+            ))}
+          </nav>
+        </header>
+
+        <EventExplorer
+          key={JSON.stringify(initialFilters)}
+          events={events}
+          googleMapsApiKey={googleMapsApiKey}
+          nowIso={nowIso}
+          initialFilters={initialFilters}
+        />
+
+        <details className="group mt-10 rounded-2xl border border-[#e4deee] bg-white sm:mt-14">
+          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-bold text-[#25213b] [&::-webkit-details-marker]:hidden sm:px-6">
+            イベント情報の出典
+            <ChevronDown className="size-5 group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          <div className="grid gap-6 border-t border-[#e4deee] px-4 py-5 lg:grid-cols-3 sm:px-6">
+            {SOURCE_GROUPS.map((group) => (
+              <section key={group.title}>
+                <h3 className="text-lg! font-extrabold text-[#25213b]!">{group.title}</h3>
+                <p className="mt-1 leading-relaxed text-[#544b67]">{group.description}</p>
+                <ul className="mt-4 space-y-2">
+                  {group.links.map((link) => (
+                    <li key={link.href}>
+                      <a href={link.href} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-sm font-bold text-[#49388d] underline underline-offset-4 hover:text-[#382972]">
+                        {link.label}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </details>
+      </div>
     </main>
   );
 }

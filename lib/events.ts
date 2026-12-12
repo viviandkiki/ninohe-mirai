@@ -5,12 +5,13 @@ export const EVENT_CATEGORIES = ["祭り", "食・マルシェ", "朝市・市�
 export const EVENT_AREAS = ["福岡", "石切所", "浄法寺", "金田一", "御返地", "その他"] as const;
 export const EVENT_SOURCE_TYPES = ["official", "organizer", "community"] as const;
 
-const eventSchema = z.object({
+export const eventSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
   summary: z.string().min(1),
   start: z.iso.datetime({ offset: true }),
   end: z.iso.datetime({ offset: true }),
+  closedDates: z.array(z.iso.date()).optional(),
   scheduleLabel: z.string().min(1),
   venue: z.string().min(1),
   address: z.string().min(1),

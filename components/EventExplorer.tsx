@@ -10,7 +10,6 @@ import {
   ChevronRight,
   Clock3,
   ExternalLink,
-  ImageIcon,
   List,
   Map as MapIcon,
   MapPin,
@@ -18,34 +17,44 @@ import {
   Ticket,
 } from "lucide-react";
 import GoogleEventMap from "@/components/GoogleEventMap";
+import Link from "next/link";
+import { endOfDay, getRange, getTokyoDateParts, overlaps, startOfTokyoDay, TOKYO_TIME_ZONE, type PeriodFilter } from "@/lib/event-dates";
 import {
   EVENT_AREAS,
   EVENT_CATEGORIES,
   EVENT_CATEGORY_STYLES,
-  EVENT_SOURCE_LABELS,
   eventGoogleMapsUrl,
   type NinoheEvent,
 } from "@/lib/events";
 
 type ViewMode = "map" | "calendar" | "list";
-type PeriodFilter = "all" | "today" | "weekend" | "30days";
+type FeaturedPeriod = "today" | "tomorrow" | "week";
 
-interface EventExplorerProps {
+export interface EventExplorerProps {
   events: NinoheEvent[];
   googleMapsApiKey?: string;
   nowIso: string;
+  initialFilters: {
+    view: ViewMode;
+    query: string;
+    category: string;
+    area: string;
+    period: PeriodFilter;
+  };
 }
 
 const PERIOD_OPTIONS: { value: PeriodFilter; label: string }[] = [
   { value: "all", label: "今後すべて" },
   { value: "today", label: "今日" },
+  { value: "tomorrow", label: "明日" },
+  { value: "week", label: "今週" },
   { value: "weekend", label: "今週末" },
+  { value: "month", label: "今月" },
+  { value: "nextMonth", label: "来月" },
   { value: "30days", label: "30日以内" },
 ];
 
 const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
-const TOKYO_TIME_ZONE = "Asia/Tokyo";
-const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
 const MONTH_FORMATTER = new Intl.DateTimeFormat("ja-JP", { month: "short", timeZone: TOKYO_TIME_ZONE });
 const DAY_FORMATTER = new Intl.DateTimeFormat("ja-JP", { day: "numeric", timeZone: TOKYO_TIME_ZONE });
 const FEATURED_DATE_FORMATTER = new Intl.DateTimeFormat("ja-JP", {
@@ -54,92 +63,46 @@ const FEATURED_DATE_FORMATTER = new Intl.DateTimeFormat("ja-JP", {
   weekday: "short",
   timeZone: TOKYO_TIME_ZONE,
 });
-
-function getTokyoDateParts(date: Date) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    timeZone: TOKYO_TIME_ZONE,
-  }).formatToParts(date);
-  const value = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((part) => part.type === type)?.value);
-  return { year: value("year"), month: value("month"), day: value("day") };
-}
-
-function startOfTokyoDay(date: Date) {
-  const { year, month, day } = getTokyoDateParts(date);
-  return new Date(`${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}T00:00:00+09:00`);
-}
-
-function addDays(date: Date, days: number) {
-  return new Date(date.getTime() + days * DAY_IN_MILLISECONDS);
-}
-
-function endOfDay(date: Date) {
-  return new Date(date.getTime() + DAY_IN_MILLISECONDS - 1);
-}
-
-function getRange(period: PeriodFilter, now: Date | null) {
-  if (!now) return null;
-  const today = startOfTokyoDay(now);
-
-  if (period === "all") return { start: today, end: new Date("9999-12-31T23:59:59+09:00") };
-
-  if (period === "today") return { start: today, end: endOfDay(today) };
-  if (period === "30days") {
-    const end = addDays(today, 30);
-    return { start: today, end: endOfDay(end) };
-  }
-
-  const { year, month, day } = getTokyoDateParts(today);
-  const dayOfWeek = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-  const saturday = addDays(today, (6 - dayOfWeek + 7) % 7);
-  const sunday = addDays(saturday, 1);
-  return { start: saturday, end: endOfDay(sunday) };
-}
-
-function overlaps(event: NinoheEvent, start: Date, end: Date) {
-  return new Date(event.start) <= end && new Date(event.end) >= start;
-}
+const FEATURED_PERIODS = [
+  { value: "today", label: "今日" },
+  { value: "tomorrow", label: "明日" },
+  { value: "week", label: "今週" },
+] as const;
 
 function formatVerified(date: string) {
   const [year, month, day] = date.split("-");
   return `${year}年${Number(month)}月${Number(day)}日確認`;
 }
 
-function FeaturedEventCard({ event, timingLabel, onSelect }: { event: NinoheEvent; timingLabel: string; onSelect: () => void }) {
+function FeaturedEventCard({ event, onSelect }: { event: NinoheEvent; onSelect: () => void }) {
   const style = EVENT_CATEGORY_STYLES[event.category];
 
   return (
-    <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex items-center justify-between gap-3">
-        <span
-          className="inline-flex rounded-full px-2.5 py-1 text-xs font-bold"
-          style={{ backgroundColor: style.background, color: style.color }}
-        >
-          {event.category}
+    <article className="flex h-full flex-col rounded-2xl border border-[#e4deee] bg-white p-4 sm:p-5">
+      <span className="inline-flex self-start rounded-md px-2.5 py-1 text-xs font-bold" style={{ backgroundColor: style.background, color: style.color }}>
+        {event.category}
+      </span>
+      <h3 className="mt-2 text-lg! font-extrabold leading-snug text-[#25213b]!">
+        <Link href={`/events/${event.id}`} className="hover:underline">{event.title}</Link>
+      </h3>
+      <div className="mt-3 flex flex-col gap-1.5 leading-snug text-[#544b67]">
+        <span className="flex items-start gap-2 text-sm">
+          <Clock3 className="mt-0.5 size-4 shrink-0 text-[#49388d]" aria-hidden="true" />
+          {event.scheduleLabel}
         </span>
-        <span className="text-xs font-bold text-slate-500">{timingLabel}</span>
+        <span className="flex items-start gap-2 text-sm">
+          <MapPin className="mt-0.5 size-4 shrink-0 text-[#49388d]" aria-hidden="true" />
+          {event.venue}
+        </span>
       </div>
-      <h4 className="mt-3 text-base font-black leading-snug text-slate-900">{event.title}</h4>
-      <div className="mt-3 space-y-1.5 text-sm text-slate-600">
-        <p className="flex items-start gap-2">
-          <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-[#0e6b7c]" aria-hidden="true" />
-          <span>{event.scheduleLabel}</span>
-        </p>
-        <p className="flex items-start gap-2">
-          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#0e6b7c]" aria-hidden="true" />
-          <span>{event.venue}</span>
-        </p>
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 pt-3">
+        <button type="button" onClick={onSelect} className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-bold text-[#49388d] hover:underline">
+          地図で見る <ArrowRight className="size-4" aria-hidden="true" />
+        </button>
+        <Link href={`/events/${event.id}`} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[#49388d] hover:underline">
+          詳細を見る
+        </Link>
       </div>
-      <button
-        type="button"
-        onClick={onSelect}
-        className="mt-4 inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0f172a] px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-[#1e293b]"
-      >
-        地図で場所を見る
-        <ArrowRight className="h-4 w-4" aria-hidden="true" />
-      </button>
     </article>
   );
 }
@@ -149,154 +112,61 @@ function EventCard({ event, selected, onSelect }: { event: NinoheEvent; selected
   const startDate = new Date(event.start);
 
   return (
-    <article
-      className={`rounded-2xl border bg-white transition-all ${
-        selected ? "border-[#0e6b7c] shadow-[0_8px_24px_rgba(14,107,124,0.14)]" : "border-slate-200 hover:border-slate-300"
-      }`}
-    >
-      <button
-        type="button"
-        onClick={onSelect}
-        aria-pressed={selected}
-        className="w-full text-left rounded-t-2xl cursor-pointer overflow-hidden"
-      >
-        <div
-          className="relative aspect-[16/9] min-h-36 overflow-hidden border-b border-slate-100"
-          style={event.imageUrl ? undefined : { backgroundColor: style.background }}
-        >
-          {event.imageUrl ? (
-            <Image
-              src={event.imageUrl}
-              alt={event.imageAlt ?? `${event.title}の告知画像`}
-              fill
-              sizes="(max-width: 1023px) 100vw, 420px"
-              className="object-contain bg-slate-100"
-            />
-          ) : (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-5 text-center" style={{ color: style.color }}>
-              <ImageIcon className="h-9 w-9" aria-hidden="true" />
-              <span className="text-sm font-black tracking-wide">{event.category}</span>
-              <span className="max-w-xs text-xs font-medium opacity-80">公式画像は一次情報からご確認ください</span>
-            </div>
-          )}
-
-          <div className="absolute left-3 top-3 w-14 shrink-0 rounded-xl bg-[#0f172a] text-center text-white shadow-md overflow-hidden">
-            <span className="block bg-[#0e6b7c] text-xs font-bold py-1">
-              {MONTH_FORMATTER.format(startDate)}
-            </span>
-            <span className="block text-2xl font-black leading-none py-2">
-              {DAY_FORMATTER.format(startDate)}
-            </span>
-          </div>
-
-          {event.imageCredit ? (
-            <span className="absolute bottom-2 right-2 max-w-[calc(100%-1rem)] rounded-md bg-slate-950/75 px-2 py-1 text-[10px] font-medium text-white">
-              {event.imageCredit}
-            </span>
-          ) : null}
+    <article className={`overflow-hidden rounded-2xl border bg-white ${selected ? "border-[#8b77bf]" : "border-[#e4deee]"}`}>
+      {event.imageUrl && (
+        <div className="relative aspect-[16/8] border-b border-[#eee9f5]">
+          <Image src={event.imageUrl} alt={event.imageAlt ?? `${event.title}の案内`} fill sizes="(min-width: 1024px) 480px, 100vw" className="bg-[#f6f4fa] object-contain" />
+          {event.imageCredit && <span className="absolute bottom-2 right-2 rounded bg-[#25213b] px-2 py-1 text-xs text-white">{event.imageCredit}</span>}
         </div>
+      )}
 
-        <div className="px-4 pt-4 pb-3">
-          <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 mb-1.5">
-              <span
-                className="inline-flex rounded-full px-2.5 py-1 text-xs font-bold"
-                style={{ backgroundColor: style.background, color: style.color }}
-              >
-                {event.category}
-              </span>
-              <span className="text-xs text-slate-500">{event.area}</span>
-            </div>
-            <h3 className="text-lg leading-snug font-black text-slate-900">{event.title}</h3>
-          </div>
-        </div>
-
-        <div className="mt-3 space-y-1.5 text-sm text-slate-600">
-          <p className="flex items-start gap-2">
-            <Clock3 className="w-4 h-4 mt-1 shrink-0 text-[#0e6b7c]" aria-hidden="true" />
-            <span>{event.scheduleLabel}</span>
-          </p>
-          <p className="flex items-start gap-2">
-            <MapPin className="w-4 h-4 mt-1 shrink-0 text-[#0e6b7c]" aria-hidden="true" />
-            <span>{event.venue}</span>
-          </p>
-        </div>
-
-        <p className="mt-3 text-sm leading-relaxed text-slate-600">{event.summary}</p>
-        </div>
-      </button>
-
-      <div className="border-t border-slate-100 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
-            <Ticket className="w-4 h-4" aria-hidden="true" />
-            {event.fee}
+      <div className="p-4 sm:p-5">
+        <div className="flex items-start gap-3">
+          <span className="grid w-14 shrink-0 place-items-center rounded-xl py-2 text-xs font-bold leading-tight" style={{ backgroundColor: style.background, color: style.color }}>
+            {MONTH_FORMATTER.format(startDate)}
+            <span className="text-lg">{DAY_FORMATTER.format(startDate)}</span>
           </span>
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
-            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-            {event.reservation}
-          </span>
-        </div>
-
-        <div className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0 text-xs leading-relaxed text-slate-500">
-            <p>
-              {EVENT_SOURCE_LABELS[event.sourceType]}：
-              <a
-                href={event.sourceUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="font-bold text-slate-700 underline underline-offset-4 hover:text-slate-950"
-              >
-                {event.sourceName}
-              </a>
-            </p>
-            <p>情報確認：{formatVerified(event.verifiedAt)}</p>
-            {event.discoveredVia?.length ? (
-              <p className="mt-1 flex flex-wrap gap-x-2 gap-y-1">
-                <span>発見元：</span>
-                {event.discoveredVia.map((source) => (
-                  <a
-                    key={source.url}
-                    href={source.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-bold text-[#0e6b7c] underline underline-offset-4 hover:text-[#095766]"
-                  >
-                    {source.name}
-                  </a>
-                ))}
-              </p>
-            ) : null}
+          <div className="min-w-0">
+            <span className="text-xs font-bold text-[#544b67]">{event.category} / {event.area}</span>
+            <h3 className="mt-1 text-lg! font-extrabold leading-snug text-[#25213b]!">
+              <Link href={`/events/${event.id}`} className="hover:underline">{event.title}</Link>
+            </h3>
           </div>
-
-          <a
-            href={eventGoogleMapsUrl(event)}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#0e6b7c] px-4 py-2 text-sm font-bold text-white no-underline transition-colors hover:bg-[#095766]"
-          >
-            会場をGoogleマップで見る
-            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-          </a>
         </div>
+
+        <div className="mt-3 grid gap-1.5 text-sm leading-snug text-[#544b67]">
+          <span className="flex gap-2"><Clock3 className="mt-0.5 size-4 shrink-0 text-[#49388d]" aria-hidden="true" />{event.scheduleLabel}</span>
+          <span className="flex gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-[#49388d]" aria-hidden="true" />{event.venue}</span>
+        </div>
+        <p className="mt-3 leading-relaxed text-[#544b67]">{event.summary}</p>
+        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm text-[#544b67]">
+          <span className="inline-flex items-center gap-1.5"><Ticket className="size-4" aria-hidden="true" />{event.fee}</span>
+          <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="size-4" aria-hidden="true" />{event.reservation}</span>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-4 border-t border-[#eee9f5] px-4 py-1 sm:px-5">
+        <Link href={`/events/${event.id}`} className="inline-flex min-h-11 items-center font-bold text-[#49388d] hover:underline">詳細を見る</Link>
+        <button type="button" onClick={onSelect} className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-[#49388d] hover:underline">地図で見る</button>
+        <a href={eventGoogleMapsUrl(event)} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-[#544b67] hover:underline">
+          Googleマップ <ExternalLink className="size-3.5" aria-hidden="true" />
+        </a>
       </div>
     </article>
   );
 }
 
-function CalendarView({ events, onSelect }: { events: NinoheEvent[]; onSelect: (id: string) => void }) {
-  const firstDate = events[0] ? new Date(events[0].start) : new Date();
-  const [month, setMonth] = useState(() => new Date(firstDate.getFullYear(), firstDate.getMonth(), 1));
-  const year = month.getFullYear();
-  const monthIndex = month.getMonth();
-  const leadingDays = new Date(year, monthIndex, 1).getDay();
-  const dayCount = new Date(year, monthIndex + 1, 0).getDate();
+function CalendarView({ events, range, onSelect }: { events: NinoheEvent[]; range: ReturnType<typeof getRange>; onSelect: (id: string) => void }) {
+  const initialDate = getTokyoDateParts(range.start);
+  const [month, setMonth] = useState(() => new Date(Date.UTC(initialDate.year, initialDate.month - 1, 1)));
+  const year = month.getUTCFullYear();
+  const monthIndex = month.getUTCMonth();
+  const leadingDays = new Date(Date.UTC(year, monthIndex, 1)).getUTCDay();
+  const dayCount = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
   const cells = Array.from({ length: leadingDays + dayCount }, (_, index) => (index < leadingDays ? null : index - leadingDays + 1));
 
   const changeMonth = (offset: number) => {
-    setMonth((current) => new Date(current.getFullYear(), current.getMonth() + offset, 1));
+    setMonth((current) => new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() + offset, 1)));
   };
 
   return (
@@ -310,7 +180,7 @@ function CalendarView({ events, onSelect }: { events: NinoheEvent[]; onSelect: (
         >
           <ChevronLeft className="w-5 h-5" aria-hidden="true" />
         </button>
-        <h2 className="text-xl font-black text-slate-900">{year}年{monthIndex + 1}月</h2>
+        <h2 className="text-xl! font-black text-slate-900">{year}年{monthIndex + 1}月</h2>
         <button
           type="button"
           onClick={() => changeMonth(1)}
@@ -335,9 +205,11 @@ function CalendarView({ events, onSelect }: { events: NinoheEvent[]; onSelect: (
       <div className="grid grid-cols-7 bg-slate-200 gap-px">
         {cells.map((day, index) => {
           if (!day) return <div key={`blank-${index}`} className="min-h-24 bg-slate-50" aria-hidden="true" />;
-          const dateStart = new Date(year, monthIndex, day);
+          const dateStart = startOfTokyoDay(new Date(Date.UTC(year, monthIndex, day)));
           const dateEnd = endOfDay(dateStart);
-          const dayEvents = events.filter((event) => overlaps(event, dateStart, dateEnd));
+          const dayEvents = dateStart < range.start || dateStart > range.end
+            ? []
+            : events.filter((event) => overlaps(event, dateStart, dateEnd));
           return (
             <div key={day} className="min-h-24 bg-white p-1.5 sm:p-2">
               <span className="block text-sm font-bold text-slate-700 mb-1">{day}</span>
@@ -368,114 +240,114 @@ function CalendarView({ events, onSelect }: { events: NinoheEvent[]; onSelect: (
   );
 }
 
-export default function EventExplorer({ events, googleMapsApiKey, nowIso }: EventExplorerProps) {
-  const [view, setView] = useState<ViewMode>("map");
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<string>("all");
-  const [area, setArea] = useState<string>("all");
-  const [period, setPeriod] = useState<PeriodFilter>("all");
+export default function EventExplorer({ events, googleMapsApiKey, nowIso, initialFilters }: EventExplorerProps) {
+  const [view, setView] = useState<ViewMode>(initialFilters.view);
+  const [query, setQuery] = useState(initialFilters.query);
+  const [category, setCategory] = useState(initialFilters.category);
+  const [area, setArea] = useState(initialFilters.area);
+  const [period, setPeriod] = useState<PeriodFilter>(initialFilters.period);
+  const [featuredPeriod, setFeaturedPeriod] = useState<FeaturedPeriod>("week");
   const now = useMemo(() => new Date(nowIso), [nowIso]);
-  const [selectedId, setSelectedId] = useState<string | null>(events[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const range = useMemo(() => getRange(period, now), [now, period]);
 
-  const featuredGroups = useMemo(() => {
-    const todayStart = startOfTokyoDay(now);
-    const tomorrowStart = addDays(todayStart, 1);
-    const dayAfterTomorrowStart = addDays(todayStart, 2);
-    const { year, month, day } = getTokyoDateParts(todayStart);
-    const dayOfWeek = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-    const weekEnd = endOfDay(addDays(todayStart, 7 - dayOfWeek));
-
-    const todayEvents = events.filter((event) => overlaps(event, todayStart, endOfDay(todayStart)));
-    const shownIds = new Set(todayEvents.map((event) => event.id));
-    const tomorrowEvents = events.filter(
-      (event) => !shownIds.has(event.id) && overlaps(event, tomorrowStart, endOfDay(tomorrowStart)),
-    );
-    tomorrowEvents.forEach((event) => shownIds.add(event.id));
-    const weekEvents = dayAfterTomorrowStart <= weekEnd
-      ? events.filter((event) => !shownIds.has(event.id) && overlaps(event, dayAfterTomorrowStart, weekEnd))
-      : [];
-
-    return [
-      { label: "今日", description: "本日開催・開催中", events: todayEvents },
-      { label: "明日", description: "明日から始まる催し", events: tomorrowEvents },
-      { label: "今週", description: "日曜日までの予定", events: weekEvents },
-    ];
-  }, [events, now]);
+  const featuredGroups = useMemo(() => FEATURED_PERIODS.map((option) => {
+    const { start, end } = getRange(option.value, now);
+    const matches = events.filter((event) => overlaps(event, start, end));
+    const dateLabel = startOfTokyoDay(end).getTime() === start.getTime()
+      ? FEATURED_DATE_FORMATTER.format(start)
+      : `${FEATURED_DATE_FORMATTER.format(start)}〜${FEATURED_DATE_FORMATTER.format(end)}`;
+    return { ...option, events: matches, dateLabel };
+  }), [events, now]);
+  const featured = featuredGroups.find((group) => group.value === featuredPeriod) ?? featuredGroups[2];
+  const resetFilters = useCallback(() => {
+    setQuery("");
+    setCategory("all");
+    setArea("all");
+    setPeriod("all");
+  }, []);
+  const handleFeaturedSelect = useCallback((id: string) => {
+    resetFilters();
+    setPeriod(featuredPeriod);
+    setSelectedId(id);
+    setView("map");
+    window.requestAnimationFrame(() => {
+      document.getElementById("event-map")?.focus();
+    });
+  }, [featuredPeriod, resetFilters]);
 
   const filteredEvents = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase("ja");
-    const range = getRange(period, now);
 
     return events.filter((event) => {
       if (category !== "all" && event.category !== category) return false;
       if (area !== "all" && event.area !== area) return false;
-      if (range && !overlaps(event, range.start, range.end)) return false;
+      if (!overlaps(event, range.start, range.end)) return false;
       if (!normalizedQuery) return true;
       return [event.title, event.summary, event.venue, event.address, event.organizer]
         .join(" ")
         .toLocaleLowerCase("ja")
         .includes(normalizedQuery);
     });
-  }, [area, category, events, now, period, query]);
+  }, [area, category, events, range, query]);
 
   const effectiveSelectedId = filteredEvents.some((event) => event.id === selectedId)
     ? selectedId
     : (filteredEvents[0]?.id ?? null);
 
   const handleSelect = useCallback((id: string) => setSelectedId(id), []);
+  const handleListMapSelect = useCallback((id: string) => {
+    setSelectedId(id);
+    setView("map");
+    window.requestAnimationFrame(() => {
+      document.getElementById("event-map")?.focus();
+    });
+  }, []);
   const handleCalendarSelect = useCallback((id: string) => {
     setSelectedId(id);
     setView("map");
   }, []);
-  const handleFeaturedSelect = useCallback((id: string) => {
-    setSelectedId(id);
-    setView("map");
-    window.requestAnimationFrame(() => {
-      document.getElementById("event-map")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-  }, []);
 
-  const hasFilters = query || category !== "all" || area !== "all" || period !== "all";
+  const hasFilters = Boolean(query || category !== "all" || area !== "all" || period !== "all");
+  const latestVerification = events.map((event) => event.verifiedAt).sort().at(-1);
 
   return (
     <div>
-      <section className="mb-6 rounded-2xl bg-[#f0f9fa] p-4 sm:p-6" aria-labelledby="featured-events-heading">
-        <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-xs font-bold tracking-[0.16em] text-[#0e6b7c]">COMING UP</p>
-            <h2 id="featured-events-heading" className="mt-1 text-2xl font-black text-slate-950">今日・明日・今週のイベント</h2>
+      <section id="upcoming-events" className="mb-10 scroll-mt-24 sm:mb-14" aria-labelledby="featured-events-heading">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e4deee] pb-4">
+          <h2 id="featured-events-heading" className="text-xl! font-extrabold text-[#25213b]! sm:text-[1.7rem]!">直近のイベント</h2>
+          <div role="group" aria-label="直近のイベントの期間" className="flex w-full gap-1 rounded-xl bg-[#eee9f9] p-1 sm:w-auto">
+            {featuredGroups.map((group) => (
+              <button
+                key={group.value}
+                type="button"
+                aria-pressed={featuredPeriod === group.value}
+                onClick={() => setFeaturedPeriod(group.value)}
+                className={`inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 font-bold sm:px-3 ${featuredPeriod === group.value ? "bg-[#4b3a91] text-white" : "text-[#544b67] hover:bg-white/85"}`}
+              >
+                {group.label}
+                <span className={`rounded-full px-1.5 text-xs tabular-nums ${featuredPeriod === group.value ? "bg-white/20" : "bg-white"}`}>{group.events.length}</span>
+              </button>
+            ))}
           </div>
-          <p className="text-sm text-slate-600">同じイベントは一度だけ表示しています</p>
         </div>
-
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          {featuredGroups.map((group) => (
-            <div key={group.label}>
-              <div className="mb-2 flex items-baseline justify-between gap-3">
-                <h3 className="text-lg font-black text-slate-900">{group.label}</h3>
-                <p className="text-xs font-medium text-slate-500">{group.description}</p>
-              </div>
-              <div className="space-y-3">
-                {group.events.map((event) => (
-                  <FeaturedEventCard
-                    key={event.id}
-                    event={event}
-                    timingLabel={group.label === "今週" ? FEATURED_DATE_FORMATTER.format(new Date(event.start)) : group.label}
-                    onSelect={() => handleFeaturedSelect(event.id)}
-                  />
-                ))}
-                {group.events.length === 0 ? (
-                  <div className="flex min-h-28 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white/70 px-4 text-center">
-                    <p className="text-sm font-medium text-slate-500">現在、該当するイベントはありません</p>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          ))}
-        </div>
+        <p className="mb-3 mt-3 font-medium text-[#544b67]" aria-live="polite">{featured.dateLabel} · {featured.events.length}件</p>
+        {featured.events.length ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {featured.events.map((event) => (
+              <FeaturedEventCard key={event.id} event={event} onSelect={() => handleFeaturedSelect(event.id)} />
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-xl border border-[#e4deee] bg-white px-4 py-5 text-[#544b67]">
+            掲載中のイベントはありません。
+            <a href="#event-search" className="ml-2 inline-flex min-h-11 items-center font-bold text-[#49388d] underline underline-offset-4">ほかの日程を探す</a>
+          </div>
+        )}
       </section>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm mb-5">
+      <h2 id="event-search" className="mb-4 scroll-mt-24 text-xl! font-extrabold text-[#25213b]! sm:text-[1.7rem]!">イベントを探す</h2>
+      <div className="mb-5 rounded-2xl border border-[#e4deee] bg-white p-4 sm:p-5">
         <div className="grid grid-cols-1 lg:grid-cols-[1.35fr_0.8fr_0.8fr] gap-3">
           <label className="block">
             <span className="block text-sm font-bold text-slate-700 mb-1.5">キーワード</span>
@@ -486,34 +358,36 @@ export default function EventExplorer({ events, googleMapsApiKey, nowIso }: Even
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="イベント名・会場で検索"
-                className="w-full min-h-12 rounded-xl border border-slate-300 bg-white pl-11 pr-3 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-[#0e6b7c]"
+                className="w-full min-h-12 rounded-xl border border-slate-300 bg-white pl-11 pr-3 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-[#4b3a91]"
               />
             </span>
           </label>
 
-          <label className="block">
-            <span className="block text-sm font-bold text-slate-700 mb-1.5">カテゴリ</span>
+          <div>
+            <label htmlFor="event-category" className="block text-sm font-bold text-slate-700 mb-1.5">カテゴリ</label>
             <select
+              id="event-category"
               value={category}
               onChange={(event) => setCategory(event.target.value)}
-              className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 cursor-pointer focus:border-[#0e6b7c]"
+              className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 cursor-pointer focus:border-[#4b3a91]"
             >
               <option value="all">すべて</option>
               {EVENT_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
             </select>
-          </label>
+          </div>
 
-          <label className="block">
-            <span className="block text-sm font-bold text-slate-700 mb-1.5">地区</span>
+          <div>
+            <label htmlFor="event-area" className="block text-sm font-bold text-slate-700 mb-1.5">地区</label>
             <select
+              id="event-area"
               value={area}
               onChange={(event) => setArea(event.target.value)}
-              className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 cursor-pointer focus:border-[#0e6b7c]"
+              className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 cursor-pointer focus:border-[#4b3a91]"
             >
               <option value="all">市内すべて</option>
               {EVENT_AREAS.map((item) => <option key={item} value={item}>{item}</option>)}
             </select>
-          </label>
+          </div>
         </div>
 
         <div className="mt-4 flex flex-col xl:flex-row xl:items-end xl:justify-between gap-4">
@@ -528,7 +402,7 @@ export default function EventExplorer({ events, googleMapsApiKey, nowIso }: Even
                   aria-pressed={period === option.value}
                   className={`min-h-11 rounded-full border px-4 py-2 text-sm font-bold cursor-pointer transition-colors ${
                     period === option.value
-                      ? "border-[#0e6b7c] bg-[#0e6b7c] text-white"
+                      ? "border-[#4b3a91] bg-[#4b3a91] text-white"
                       : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
                   }`}
                 >
@@ -543,8 +417,8 @@ export default function EventExplorer({ events, googleMapsApiKey, nowIso }: Even
             {hasFilters && (
               <button
                 type="button"
-                onClick={() => { setQuery(""); setCategory("all"); setArea("all"); setPeriod("all"); }}
-                className="min-h-11 px-3 text-sm font-bold text-[#0e6b7c] underline underline-offset-4 cursor-pointer"
+                onClick={resetFilters}
+                className="min-h-11 px-3 text-sm font-bold text-[#4b3a91] underline underline-offset-4 cursor-pointer"
               >
                 絞り込みを解除
               </button>
@@ -579,14 +453,14 @@ export default function EventExplorer({ events, googleMapsApiKey, nowIso }: Even
         </div>
 
         <p className="text-xs text-slate-500">
-          最終確認：{events.length > 0 ? formatVerified(events.map((event) => event.verifiedAt).sort().at(-1)!) : "未確認"}
+          {latestVerification ? formatVerified(latestVerification) : "掲載情報未確認"}
         </p>
       </div>
 
-      {view === "calendar" && <CalendarView events={filteredEvents} onSelect={handleCalendarSelect} />}
+      {view === "calendar" && <CalendarView key={period} events={filteredEvents} range={range} onSelect={handleCalendarSelect} />}
 
       {view === "map" && (
-        <div id="event-map" className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(340px,0.8fr)] rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+        <div id="event-map" tabIndex={-1} role="region" aria-label="地図とイベント一覧" className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(340px,0.8fr)] rounded-2xl border border-[#e4deee] bg-white overflow-hidden">
           <div className="min-h-[420px] lg:min-h-[680px] lg:sticky lg:top-20">
             <GoogleEventMap
               events={filteredEvents}
@@ -612,8 +486,8 @@ export default function EventExplorer({ events, googleMapsApiKey, nowIso }: Even
                 <p className="font-bold text-slate-700">条件に合うイベントがありません</p>
                 <button
                   type="button"
-                  onClick={() => { setQuery(""); setCategory("all"); setArea("all"); setPeriod("all"); }}
-                  className="mt-3 min-h-11 px-4 text-sm font-bold text-[#0e6b7c] underline underline-offset-4 cursor-pointer"
+                  onClick={resetFilters}
+                  className="mt-3 min-h-11 px-4 text-sm font-bold text-[#4b3a91] underline underline-offset-4 cursor-pointer"
                 >
                   絞り込みを解除
                 </button>
@@ -626,8 +500,11 @@ export default function EventExplorer({ events, googleMapsApiKey, nowIso }: Even
       {view === "list" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {filteredEvents.map((event) => (
-            <EventCard key={event.id} event={event} selected={event.id === effectiveSelectedId} onSelect={() => setSelectedId(event.id)} />
+            <EventCard key={event.id} event={event} selected={false} onSelect={() => handleListMapSelect(event.id)} />
           ))}
+          {filteredEvents.length === 0 && (
+            <p className="rounded-xl border border-[#e4deee] bg-white px-4 py-5 text-[#544b67]">条件に合う掲載イベントはありません。</p>
+          )}
         </div>
       )}
     </div>
