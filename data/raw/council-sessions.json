@@ -1,5 +1,5 @@
 {
-  "fetchedAt": "2026-12-20T07:51:38.066Z",
+  "fetchedAt": "2026-12-21T08:41:55.232Z",
   "sessions": [
     {
       "id": "r8-12-teireikai",
@@ -12,7 +12,7 @@
       "pdfs": {
         "schedule": "https://www.city.ninohe.lg.jp/div/gikai/pdf/gikai/R8_12_singinittei.pdf",
         "questions": "https://www.city.ninohe.lg.jp/div/gikai/pdf/gikai/R8_12_ippan.pdf",
-        "results": null
+        "results": "https://www.city.ninohe.lg.jp/div/gikai/pdf/gikai/2026_12giketukekka.pdf"
       },
       "sourceUrl": "https://www.city.ninohe.lg.jp/Info/4487"
     },
